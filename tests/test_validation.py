@@ -99,8 +99,9 @@ def test_sin_conceptos_es_critico() -> None:
     assert "CAMPO_FALTANTE" in codigos(recibo_valido(conceptos=[]))
 
 
-def test_fecha_invalida_y_futura() -> None:
-    assert "FECHA_INVALIDA" in codigos(recibo_valido(fecha="09/12/2026"))
+def test_fecha_invalida_ambigua_y_futura() -> None:
+    assert "FECHA_INVALIDA" in codigos(recibo_valido(fecha="ayer"))
+    assert "FECHA_AMBIGUA" in codigos(recibo_valido(fecha="03/04/2026"))
     assert "FECHA_FUTURA" in codigos(recibo_valido(fecha="2027-01-01"))
 
 
@@ -118,13 +119,13 @@ def test_concepto_sin_importe_y_concepto_que_no_cuadra() -> None:
     assert "CONCEPTO_NO_CUADRA" in codigos(recibo_valido(conceptos=[mal]))
 
 
-def test_moneda_faltante_o_invalida_es_aviso() -> None:
-    assert "MONEDA_FALTANTE" in codigos(recibo_valido(moneda=None))
+def test_la_moneda_es_opcional_pero_si_viene_debe_ser_iso() -> None:
+    assert validar(recibo_valido(moneda=None), HOY) == []
     assert "MONEDA_INVALIDA" in codigos(recibo_valido(moneda="PESOS"))
 
 
 def test_cualquier_hallazgo_manda_a_revisar() -> None:
-    hallazgos = validar(recibo_valido(moneda=None), HOY)
+    hallazgos = validar(recibo_valido(moneda="PESOS"), HOY)
     assert calcular_estado(hallazgos) == "revisar"
 
 
@@ -145,3 +146,38 @@ def test_recibo_desde_dict_normaliza_y_no_pierde_importes_raros() -> None:
     assert len(recibo.conceptos) == 1
     assert [h.codigo for h in hallazgos] == ["IMPORTE_INVALIDO"]
     assert hallazgos[0].campo == "subtotal"
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperada"),
+    [
+        ("2026-12-09", date(2026, 12, 9)),
+        ("9 dic 2026", date(2026, 12, 9)),
+        ("9 de diciembre de 2026", date(2026, 12, 9)),
+        ("09/12/2026", None),
+        ("25/12/2026", date(2026, 12, 25)),
+        ("12/25/2026", date(2026, 12, 25)),
+        ("05/05/2026", date(2026, 5, 5)),
+    ],
+)
+def test_interpretar_fecha(texto, esperada) -> None:
+    from app.fechas import FechaAmbigua, interpretar_fecha
+
+    if esperada is None:
+        with pytest.raises(FechaAmbigua):
+            interpretar_fecha(texto)
+    else:
+        assert interpretar_fecha(texto) == esperada
+
+
+@pytest.mark.parametrize("texto", ["ayer", "31/02/2026", "9 foo 2026", "13/13/2026", "2026-13-01"])
+def test_interpretar_fecha_rechaza_lo_no_reconocible(texto) -> None:
+    from app.fechas import interpretar_fecha
+
+    with pytest.raises(ValueError):
+        interpretar_fecha(texto)
+
+
+def test_recibo_desde_dict_normaliza_la_fecha_y_conserva_la_dudosa() -> None:
+    assert recibo_desde_dict({"fecha": "9 dic 2026"})[0].fecha == "2026-12-09"
+    assert recibo_desde_dict({"fecha": "03/04/2026"})[0].fecha == "03/04/2026"

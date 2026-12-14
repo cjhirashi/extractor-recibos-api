@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
+from app.fechas import FechaAmbigua, interpretar_fecha
 from app.models import Hallazgo, Recibo
 
 TOLERANCIA = Decimal("0.01")
@@ -32,9 +33,8 @@ def _campos_obligatorios(recibo: Recibo) -> list[Hallazgo]:
             hallazgos.append(_critico("CAMPO_FALTANTE", campo, f"Falta el campo {campo}."))
     if not recibo.conceptos:
         hallazgos.append(_critico("CAMPO_FALTANTE", "conceptos", "No hay conceptos."))
-    if recibo.moneda is None:
-        hallazgos.append(_aviso("MONEDA_FALTANTE", "moneda", "El recibo no indica la moneda."))
-    elif not (len(recibo.moneda) == 3 and recibo.moneda.isalpha()):
+    # La moneda es opcional: muchos recibos no la imprimen y exigirla mandaría todo a revisión.
+    if recibo.moneda is not None and not (len(recibo.moneda) == 3 and recibo.moneda.isalpha()):
         hallazgos.append(_aviso("MONEDA_INVALIDA", "moneda", f"Moneda no ISO: {recibo.moneda}."))
     return hallazgos
 
@@ -43,9 +43,11 @@ def _fecha(recibo: Recibo, hoy: date) -> list[Hallazgo]:
     if recibo.fecha is None:
         return []
     try:
-        fecha = date.fromisoformat(recibo.fecha)
+        fecha = interpretar_fecha(recibo.fecha)
+    except FechaAmbigua:
+        return [_critico("FECHA_AMBIGUA", "fecha", f"La fecha {recibo.fecha} admite dos lecturas.")]
     except ValueError:
-        return [_critico("FECHA_INVALIDA", "fecha", f"La fecha no es AAAA-MM-DD: {recibo.fecha}.")]
+        return [_critico("FECHA_INVALIDA", "fecha", f"No se pudo leer la fecha: {recibo.fecha}.")]
     if fecha > hoy:
         return [_aviso("FECHA_FUTURA", "fecha", f"La fecha {fecha} es posterior a hoy.")]
     return []

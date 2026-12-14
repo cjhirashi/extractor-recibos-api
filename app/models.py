@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from app.fechas import interpretar_fecha
+
 CENTAVOS = Decimal("0.01")
 _COMA_DECIMAL = re.compile(r"^-?\d{1,3}(\.\d{3})*,\d{1,2}$")
 
@@ -77,6 +79,19 @@ def _texto(valor: Any) -> str | None:
     return texto or None
 
 
+def _fecha_iso(texto: str | None) -> str | None:
+    """La fecha en AAAA-MM-DD si se puede interpretar; si no, el texto original.
+
+    Conservar el texto deja que `validar` explique por qué no se pudo (ambigua o inválida).
+    """
+    if texto is None:
+        return None
+    try:
+        return interpretar_fecha(texto).isoformat()
+    except ValueError:
+        return texto
+
+
 def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
     """Arma un `Recibo` desde la salida del modelo sin fallar por un valor raro.
 
@@ -117,7 +132,7 @@ def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
     recibo = Recibo(
         proveedor=_texto(datos.get("proveedor")),
         folio=_texto(datos.get("folio")),
-        fecha=_texto(datos.get("fecha")),
+        fecha=_fecha_iso(_texto(datos.get("fecha"))),
         moneda=moneda.upper() if moneda else None,
         subtotal=importe(datos.get("subtotal"), "subtotal"),
         impuestos=importe(datos.get("impuestos"), "impuestos"),
