@@ -1,21 +1,79 @@
 """Aplicación FastAPI: arma las piezas y registra las rutas."""
 
-from fastapi import FastAPI
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, File, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.config import Settings
+from app.errors import ErrorServicio
+from app.extractor import Extractor, crear_extractor
+from app.service import procesar
+from app.storage import Repositorio
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Crea la aplicación. Recibir `settings` permite probarla sin tocar el entorno."""
+def create_app(
+    settings: Settings | None = None,
+    extractor: Extractor | None = None,
+    repositorio: Repositorio | None = None,
+) -> FastAPI:
+    """Crea la aplicación. Recibir las piezas permite probarla sin red ni disco compartido."""
+    settings = settings or Settings()
+    extractor = extractor or crear_extractor(settings)
+    repositorio = repositorio or Repositorio(settings.database_path)
     app = FastAPI(title="Extractor de recibos")
-    app.state.settings = settings or Settings()
+
+    @app.exception_handler(ErrorServicio)
+    async def _error_servicio(_: Request, error: ErrorServicio) -> JSONResponse:
+        return JSONResponse(error.cuerpo(), status_code=error.http)
+
+    @app.exception_handler(RequestValidationError)
+    async def _peticion_invalida(_: Request, error: RequestValidationError) -> JSONResponse:
+        detalle = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+        return JSONResponse(
+            {"error": {"codigo": "peticion_invalida", "mensaje": detalle}}, status_code=422
+        )
 
     @app.get("/health")
     def health() -> dict[str, str]:
         """Indica que el proceso responde."""
         return {"estado": "ok"}
 
+    @app.post("/extract", status_code=201)
+    def extract(file: Annotated[UploadFile | None, File()] = None) -> dict:
+        """Extrae los datos de un recibo o factura (PDF o imagen) y los valida."""
+        if file is None:
+            raise ErrorServicio(422, "entrada_vacia", "Envía el documento en el campo `file`.")
+        limite = settings.max_upload_mb * 1024 * 1024
+        contenido = file.file.read(limite + 1)
+        if len(contenido) > limite:
+            raise ErrorServicio(
+                413, "archivo_demasiado_grande", f"El máximo es {settings.max_upload_mb} MB."
+            )
+        return procesar(contenido, file.filename, extractor, repositorio).model_dump(mode="json")
+
+    @app.get("/extractions")
+    def listar(
+        estado: Literal["ok", "revisar", "error"] | None = None,
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+    ) -> dict:
+        """Lista lo procesado, de lo más reciente a lo más antiguo, con su estado."""
+        items, total = repositorio.listar(estado, limit, offset)
+        return {
+            "items": [i.model_dump(mode="json") for i in items],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    @app.get("/extractions/{extraccion_id}")
+    def detalle(extraccion_id: str) -> dict:
+        """Devuelve una extracción."""
+        extraccion = repositorio.obtener(extraccion_id)
+        if extraccion is None:
+            raise ErrorServicio(404, "no_encontrada", "No existe esa extracción.")
+        return extraccion.model_dump(mode="json")
+
     return app
-
-
-app = create_app()

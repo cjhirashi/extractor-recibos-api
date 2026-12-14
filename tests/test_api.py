@@ -1,0 +1,127 @@
+"""Pruebas de los endpoints con extractores simulados: no llaman a la red."""
+
+from app.extractor import (
+    ErrorProveedor,
+    ExtractorFalso,
+    ProveedorTimeout,
+    Resultado,
+    SalidaInvalida,
+)
+from tests.conftest import PDF
+
+
+class ExtractorQueDevuelve:
+    """Extractor de prueba que devuelve los datos de un recibo con los cambios indicados."""
+
+    def __init__(self, **cambios) -> None:
+        self.cambios = cambios
+
+    def extraer(self, contenido: bytes, tipo: str) -> Resultado:
+        datos = ExtractorFalso().extraer(contenido, tipo).datos | self.cambios
+        return Resultado(datos=datos, modelo="prueba", tokens_entrada=10, tokens_salida=5)
+
+
+class ExtractorQueFalla:
+    def __init__(self, error: ErrorProveedor) -> None:
+        self.error = error
+
+    def extraer(self, contenido: bytes, tipo: str) -> Resultado:
+        raise self.error
+
+
+def subir(cliente, contenido=PDF, nombre="recibo.pdf"):
+    return cliente.post("/extract", files={"file": (nombre, contenido)})
+
+
+def test_recibo_correcto_sale_ok_y_se_guarda(cliente) -> None:
+    respuesta = subir(cliente)
+    assert respuesta.status_code == 201
+    cuerpo = respuesta.json()
+    assert cuerpo["estado"] == "ok"
+    assert cuerpo["hallazgos"] == []
+    assert cuerpo["recibo"]["total"] == "1160.00"
+    assert cuerpo["recibo"]["proveedor"] == "Papelería López"
+    assert cuerpo["archivo"] == "recibo.pdf"
+    assert cliente.get(f"/extractions/{cuerpo['id']}").json() == cuerpo
+
+
+def test_total_inconsistente_sale_revisar_y_no_se_da_por_bueno(crear_cliente) -> None:
+    cliente = crear_cliente(ExtractorQueDevuelve(total="1200.00"))
+    cuerpo = subir(cliente).json()
+    assert cuerpo["estado"] == "revisar"
+    assert [h["codigo"] for h in cuerpo["hallazgos"]] == ["TOTAL_NO_CUADRA"]
+
+
+def test_dato_incompleto_sale_revisar(crear_cliente) -> None:
+    cliente = crear_cliente(ExtractorQueDevuelve(folio=None))
+    cuerpo = subir(cliente).json()
+    assert cuerpo["estado"] == "revisar"
+    assert cuerpo["hallazgos"][0]["campo"] == "folio"
+
+
+def test_documento_que_no_es_recibo_es_error_422_y_queda_guardado(crear_cliente) -> None:
+    cliente = crear_cliente(ExtractorQueDevuelve(es_recibo=False))
+    respuesta = subir(cliente)
+    assert respuesta.status_code == 422
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "documento_no_reconocido"
+    guardada = cliente.get(f"/extractions/{error['extraccion_id']}").json()
+    assert guardada["estado"] == "error"
+
+
+def test_timeout_del_proveedor_es_504_y_queda_guardado(crear_cliente) -> None:
+    cliente = crear_cliente(ExtractorQueFalla(ProveedorTimeout("lento")))
+    respuesta = subir(cliente)
+    assert respuesta.status_code == 504
+    assert respuesta.json()["error"]["codigo"] == "proveedor_timeout"
+    assert cliente.get("/extractions", params={"estado": "error"}).json()["total"] == 1
+
+
+def test_proveedor_caido_y_salida_invalida_son_502(crear_cliente) -> None:
+    for error in (ErrorProveedor("caído"), SalidaInvalida("basura")):
+        respuesta = subir(crear_cliente(ExtractorQueFalla(error)))
+        assert respuesta.status_code == 502
+
+
+def test_tipo_no_admitido_es_415_y_no_se_guarda(cliente) -> None:
+    respuesta = subir(cliente, b"MZ no soy un pdf", "malware.pdf")
+    assert respuesta.status_code == 415
+    assert cliente.get("/extractions").json()["total"] == 0
+
+
+def test_archivo_demasiado_grande_es_413(crear_cliente) -> None:
+    cliente = crear_cliente(max_upload_mb=1)
+    respuesta = subir(cliente, PDF + b"0" * (1024 * 1024))
+    assert respuesta.status_code == 413
+
+
+def test_sin_documento_es_422(cliente) -> None:
+    respuesta = cliente.post("/extract")
+    assert respuesta.status_code == 422
+    assert respuesta.json()["error"]["codigo"] == "entrada_vacia"
+
+
+def test_listado_filtra_por_estado_y_pagina(crear_cliente) -> None:
+    ok = crear_cliente()
+    subir(ok)
+    subir(ok)
+    subir(crear_cliente(ExtractorQueDevuelve(total="1.00")))
+    todos = ok.get("/extractions").json()
+    assert todos["total"] == 3
+    assert {i["estado"] for i in todos["items"]} == {"ok", "revisar"}
+    assert ok.get("/extractions", params={"estado": "revisar"}).json()["total"] == 1
+    pagina = ok.get("/extractions", params={"limit": 1, "offset": 2}).json()
+    assert len(pagina["items"]) == 1
+
+
+def test_parametros_invalidos_usan_el_formato_unico_de_error(cliente) -> None:
+    for parametros in ({"estado": "otro"}, {"limit": 0}, {"limit": 101}, {"offset": -1}):
+        respuesta = cliente.get("/extractions", params=parametros)
+        assert respuesta.status_code == 422
+        assert respuesta.json()["error"]["codigo"] == "peticion_invalida"
+
+
+def test_extraccion_inexistente_es_404(cliente) -> None:
+    respuesta = cliente.get("/extractions/no-existe")
+    assert respuesta.status_code == 404
+    assert respuesta.json()["error"]["codigo"] == "no_encontrada"
