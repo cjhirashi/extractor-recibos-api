@@ -37,7 +37,7 @@ def extractor(manejador) -> ExtractorAnthropic:
     return ExtractorAnthropic(cliente, "modelo-de-prueba")
 
 
-def test_pdf_se_envia_como_documento_y_se_fuerza_la_herramienta() -> None:
+def test_pdf_se_envia_como_documento_sin_forzar_la_herramienta() -> None:
     enviado = {}
 
     def manejador(peticion: httpx2.Request) -> httpx2.Response:
@@ -58,7 +58,10 @@ def test_pdf_se_envia_como_documento_y_se_fuerza_la_herramienta() -> None:
         120,
         45,
     )
-    assert enviado["tool_choice"] == {"type": "tool", "name": "registrar_recibo"}
+    # Forzar la herramienta da un 400 en los modelos más recientes: no debe enviarse.
+    assert "tool_choice" not in enviado
+    assert enviado["tools"][0]["name"] == "registrar_recibo"
+    assert "registrar_recibo" in enviado["messages"][0]["content"][1]["text"]
     bloque = enviado["messages"][0]["content"][0]
     assert bloque["type"] == "document"
     assert bloque["source"]["media_type"] == "application/pdf"
@@ -106,3 +109,13 @@ def test_sin_la_herramienta_la_salida_es_invalida() -> None:
 def test_el_extractor_falso_no_necesita_llave() -> None:
     resultado = ExtractorFalso().extraer(b"cualquier cosa", "application/pdf")
     assert resultado.datos["total"] == "1160.00"
+
+
+def test_un_rechazo_del_modelo_es_una_salida_invalida() -> None:
+    def manejador(peticion: httpx2.Request) -> httpx2.Response:
+        cuerpo = respuesta_del_modelo([]) | {"stop_reason": "refusal"}
+        return httpx2.Response(200, json=cuerpo)
+
+    with pytest.raises(SalidaInvalida) as error:
+        extractor(manejador).extraer(b"%PDF", "application/pdf")
+    assert "rechazó" in str(error.value)

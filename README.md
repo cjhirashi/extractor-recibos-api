@@ -99,14 +99,20 @@ con varias instancias, un índice único parcial en la base (`sha256` de las ext
 
 Lo que hay: extracción con visión, validación aritmética y de campos, persistencia en SQLite,
 descarga por URL con protección SSRF (solo http y https, puertos 80 y 443, direcciones públicas,
-redirecciones revalidadas), plazo y reintentos del proveedor configurables, 115 pruebas que no
+redirecciones revalidadas), plazo y reintentos del proveedor configurables, 116 pruebas que no
 llaman a la red.
 
 ## Qué no se alcanzó y por qué
 
 - **La llamada del SDK de Anthropic con llave no se ha ejecutado.** Es la que usa `EXTRACTOR=llm`
-  (documento en base64 y herramienta forzada). Las pruebas la comprueban con un transporte HTTP
-  simulado, así que puede necesitar un ajuste al correr con una llave real.
+  (documento en base64 y la herramienta `registrar_recibo`). Las pruebas la comprueban con un
+  transporte HTTP simulado. La contrasté con la documentación oficial y encontré un error real: la
+  primera versión forzaba la herramienta con `tool_choice`, y los modelos más recientes (como el
+  `claude-sonnet-5-5` por omisión) responden 400 a eso. Ahora la herramienta se pide en la
+  instrucción y se comprueba la respuesta. Tampoco uso `strict`: no pude confirmar sin llave cómo
+  trata los campos opcionales y los tipos nulos, y un esquema rechazado haría fallar todas las
+  llamadas. La validación del código ya cubre una salida mal formada. Puede quedar otro ajuste que
+  solo una llave real muestre.
 - **No hay cifras de exactitud ni de costo.** No tengo recibos reales etiquetados; las muestras de
   `samples/` son sintéticas.
 - **No verifico que el valor extraído aparezca en el documento.** Un modelo puede devolver un total

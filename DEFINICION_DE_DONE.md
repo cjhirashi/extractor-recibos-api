@@ -8,6 +8,8 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 - [ ] Fijar un umbral aceptable y una prueba que lo vigile en CI.
 - [ ] Comparar modelos y medir el costo por documento.
 - [ ] Decidir qué moneda asumir cuando el recibo no la imprime (hoy queda vacía).
+- [ ] Pasar la salida del modelo a `strict` o a salidas estructuradas una vez probado el esquema con una
+      llave real, y manejar con una alternativa los rechazos del modelo (hoy dan `salida_invalida`).
 - [ ] Un segundo extractor (OCR o modelo propio) para cruzar lecturas en los casos dudosos.
 - [ ] Verificar que cada valor extraído aparezca en el texto del documento (hoy solo se valida la
       aritmética y los campos, no que el modelo no haya inventado un valor coherente).
