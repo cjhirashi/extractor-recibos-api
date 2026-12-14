@@ -98,7 +98,7 @@ def test_archivo_demasiado_grande_es_413(crear_cliente) -> None:
 def test_sin_documento_es_422(cliente) -> None:
     respuesta = cliente.post("/extract")
     assert respuesta.status_code == 422
-    assert respuesta.json()["error"]["codigo"] == "entrada_vacia"
+    assert respuesta.json()["error"]["codigo"] == "entrada_invalida"
 
 
 def test_listado_filtra_por_estado_y_pagina(crear_cliente) -> None:
@@ -125,3 +125,18 @@ def test_extraccion_inexistente_es_404(cliente) -> None:
     respuesta = cliente.get("/extractions/no-existe")
     assert respuesta.status_code == 404
     assert respuesta.json()["error"]["codigo"] == "no_encontrada"
+
+
+def test_archivo_y_url_a_la_vez_es_422(cliente) -> None:
+    respuesta = cliente.post(
+        "/extract", files={"file": ("a.pdf", PDF)}, data={"url": "https://ejemplo.com/a.pdf"}
+    )
+    assert respuesta.status_code == 422
+    assert respuesta.json()["error"]["codigo"] == "entrada_invalida"
+
+
+def test_url_a_una_direccion_interna_es_422_y_no_se_guarda(cliente) -> None:
+    respuesta = cliente.post("/extract", data={"url": "http://127.0.0.1/a.pdf"})
+    assert respuesta.status_code == 422
+    assert respuesta.json()["error"]["codigo"] == "url_no_permitida"
+    assert cliente.get("/extractions").json()["total"] == 0

@@ -2,13 +2,14 @@
 
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.config import Settings
 from app.errors import ErrorServicio
 from app.extractor import Extractor, crear_extractor
+from app.fetcher import descargar
 from app.service import procesar
 from app.storage import Repositorio
 
@@ -41,17 +42,25 @@ def create_app(
         return {"estado": "ok"}
 
     @app.post("/extract", status_code=201)
-    def extract(file: Annotated[UploadFile | None, File()] = None) -> dict:
-        """Extrae los datos de un recibo o factura (PDF o imagen) y los valida."""
-        if file is None:
-            raise ErrorServicio(422, "entrada_vacia", "Envía el documento en el campo `file`.")
+    def extract(
+        file: Annotated[UploadFile | None, File()] = None,
+        url: Annotated[str | None, Form()] = None,
+    ) -> dict:
+        """Extrae los datos de un recibo o factura (PDF o imagen, por archivo o URL)."""
+        if (file is None) == (url is None):
+            raise ErrorServicio(
+                422, "entrada_invalida", "Envía exactamente uno: el campo `file` o el campo `url`."
+            )
         limite = settings.max_upload_mb * 1024 * 1024
-        contenido = file.file.read(limite + 1)
+        if file is not None:
+            contenido, nombre = file.file.read(limite + 1), file.filename
+        else:
+            contenido, nombre = descargar(url, limite, settings.fetch_timeout_s)
         if len(contenido) > limite:
             raise ErrorServicio(
                 413, "archivo_demasiado_grande", f"El máximo es {settings.max_upload_mb} MB."
             )
-        return procesar(contenido, file.filename, extractor, repositorio).model_dump(mode="json")
+        return procesar(contenido, nombre, extractor, repositorio).model_dump(mode="json")
 
     @app.get("/extractions")
     def listar(
