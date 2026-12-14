@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from app.models import Hallazgo, Recibo
+from app.models import Hallazgo, Recibo, clave_factura
 
 EstadoExtraccion = Literal["ok", "revisar", "error"]
 
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS extracciones (
     creado_en TEXT NOT NULL,
     archivo TEXT,
     sha256 TEXT NOT NULL,
+    clave_factura TEXT,
     estado TEXT NOT NULL CHECK (estado IN ('ok', 'revisar', 'error')),
     recibo TEXT,
     hallazgos TEXT NOT NULL,
@@ -28,6 +29,8 @@ CREATE TABLE IF NOT EXISTS extracciones (
     tokens_salida INTEGER
 );
 CREATE INDEX IF NOT EXISTS extracciones_estado_creado ON extracciones (estado, creado_en DESC);
+CREATE INDEX IF NOT EXISTS extracciones_sha256 ON extracciones (sha256);
+CREATE INDEX IF NOT EXISTS extracciones_clave_factura ON extracciones (clave_factura);
 """
 
 
@@ -73,12 +76,13 @@ class Repositorio:
         """Inserta una extracción."""
         with closing(self._conectar()) as conexion, conexion:
             conexion.execute(
-                "INSERT INTO extracciones VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO extracciones VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     extraccion.id,
                     extraccion.creado_en,
                     extraccion.archivo,
                     extraccion.sha256,
+                    clave_factura(extraccion.recibo) if extraccion.recibo else None,
                     extraccion.estado,
                     extraccion.recibo.model_dump_json() if extraccion.recibo else None,
                     json.dumps([h.model_dump() for h in extraccion.hallazgos]),
@@ -93,6 +97,29 @@ class Repositorio:
         """Devuelve la extracción con ese id, o `None`."""
         with closing(self._conectar()) as conexion:
             fila = conexion.execute("SELECT * FROM extracciones WHERE id = ?", (id_,)).fetchone()
+        return _desde_fila(fila) if fila else None
+
+    def buscar_por_sha256(self, sha256: str) -> Extraccion | None:
+        """La extracción más reciente de ese mismo archivo que no terminó en `error`.
+
+        Un `error` no cuenta: el fallo pudo ser transitorio y conviene volver a intentarlo.
+        """
+        with closing(self._conectar()) as conexion:
+            fila = conexion.execute(
+                "SELECT * FROM extracciones WHERE sha256 = ? AND estado != 'error' "
+                "ORDER BY creado_en DESC LIMIT 1",
+                (sha256,),
+            ).fetchone()
+        return _desde_fila(fila) if fila else None
+
+    def buscar_por_factura(self, clave: str) -> Extraccion | None:
+        """La primera extracción, sin contar errores, de la factura con esa clave."""
+        with closing(self._conectar()) as conexion:
+            fila = conexion.execute(
+                "SELECT * FROM extracciones WHERE clave_factura = ? AND estado != 'error' "
+                "ORDER BY creado_en ASC, id LIMIT 1",
+                (clave,),
+            ).fetchone()
         return _desde_fila(fila) if fila else None
 
     def listar(
@@ -113,6 +140,7 @@ class Repositorio:
 
 def _desde_fila(fila: sqlite3.Row) -> Extraccion:
     datos: dict[str, Any] = dict(fila)
+    datos.pop("clave_factura")
     datos["recibo"] = json.loads(datos["recibo"]) if datos["recibo"] else None
     datos["hallazgos"] = json.loads(datos["hallazgos"])
     datos["error"] = json.loads(datos["error"]) if datos["error"] else None

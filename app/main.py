@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -10,7 +10,7 @@ from app.config import Settings
 from app.errors import ErrorServicio
 from app.extractor import Extractor, crear_extractor
 from app.fetcher import descargar
-from app.service import procesar
+from app.service import extraccion_previa, procesar
 from app.storage import Repositorio
 
 
@@ -43,10 +43,16 @@ def create_app(
 
     @app.post("/extract", status_code=201)
     def extract(
+        response: Response,
         file: Annotated[UploadFile | None, File()] = None,
         url: Annotated[str | None, Form()] = None,
+        reprocesar: bool = False,
     ) -> dict:
-        """Extrae los datos de un recibo o factura (PDF o imagen, por archivo o URL)."""
+        """Extrae los datos de un recibo o factura (PDF o imagen, por archivo o URL).
+
+        Si el mismo archivo ya se procesó, devuelve esa extracción con 200 y sin llamar al modelo;
+        `reprocesar=true` fuerza una nueva.
+        """
         if (file is None) == (url is None):
             raise ErrorServicio(
                 422, "entrada_invalida", "Envía exactamente uno: el campo `file` o el campo `url`."
@@ -60,6 +66,10 @@ def create_app(
             raise ErrorServicio(
                 413, "archivo_demasiado_grande", f"El máximo es {settings.max_upload_mb} MB."
             )
+        previa = None if reprocesar else extraccion_previa(contenido, repositorio)
+        if previa is not None:
+            response.status_code = 200
+            return previa.model_dump(mode="json")
         return procesar(contenido, nombre, extractor, repositorio).model_dump(mode="json")
 
     @app.get("/extractions")

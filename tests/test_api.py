@@ -15,8 +15,10 @@ class ExtractorQueDevuelve:
 
     def __init__(self, **cambios) -> None:
         self.cambios = cambios
+        self.llamadas = 0
 
     def extraer(self, contenido: bytes, tipo: str) -> Resultado:
+        self.llamadas += 1
         datos = ExtractorFalso().extraer(contenido, tipo).datos | self.cambios
         return Resultado(datos=datos, modelo="prueba", tokens_entrada=10, tokens_salida=5)
 
@@ -103,9 +105,9 @@ def test_sin_documento_es_422(cliente) -> None:
 
 def test_listado_filtra_por_estado_y_pagina(crear_cliente) -> None:
     ok = crear_cliente()
-    subir(ok)
-    subir(ok)
-    subir(crear_cliente(ExtractorQueDevuelve(total="1.00")))
+    subir(ok, PDF + b"a")
+    subir(ok, PDF + b"b")
+    subir(crear_cliente(ExtractorQueDevuelve(total="1.00", folio="Z-9")), PDF + b"c")
     todos = ok.get("/extractions").json()
     assert todos["total"] == 3
     assert {i["estado"] for i in todos["items"]} == {"ok", "revisar"}
@@ -140,3 +142,46 @@ def test_url_a_una_direccion_interna_es_422_y_no_se_guarda(cliente) -> None:
     assert respuesta.status_code == 422
     assert respuesta.json()["error"]["codigo"] == "url_no_permitida"
     assert cliente.get("/extractions").json()["total"] == 0
+
+
+def test_el_mismo_archivo_devuelve_la_extraccion_existente_sin_llamar_al_modelo(
+    crear_cliente,
+) -> None:
+    extractor = ExtractorQueDevuelve()
+    cliente = crear_cliente(extractor)
+    primera = subir(cliente)
+    segunda = subir(cliente, nombre="otro-nombre.pdf")
+    assert (primera.status_code, segunda.status_code) == (201, 200)
+    assert segunda.json() == primera.json()
+    assert extractor.llamadas == 1
+    assert cliente.get("/extractions").json()["total"] == 1
+
+
+def test_reprocesar_fuerza_una_extraccion_nueva(crear_cliente) -> None:
+    extractor = ExtractorQueDevuelve()
+    cliente = crear_cliente(extractor)
+    primera = subir(cliente).json()
+    segunda = cliente.post("/extract?reprocesar=true", files={"file": ("a.pdf", PDF)})
+    assert segunda.status_code == 201
+    assert segunda.json()["id"] != primera["id"]
+    assert extractor.llamadas == 2
+
+
+def test_un_archivo_que_fallo_se_vuelve_a_procesar(crear_cliente, repositorio) -> None:
+    fallido = crear_cliente(ExtractorQueFalla(ProveedorTimeout("lento")))
+    assert subir(fallido).status_code == 504
+    reintento = subir(crear_cliente(ExtractorQueDevuelve()))
+    assert reintento.status_code == 201
+    assert reintento.json()["estado"] == "ok"
+
+
+def test_el_mismo_archivo_por_url_tambien_se_reconoce(crear_cliente, monkeypatch) -> None:
+    import app.main as principal
+
+    monkeypatch.setattr(principal, "descargar", lambda url, limite, plazo: (PDF, "a.pdf"))
+    extractor = ExtractorQueDevuelve()
+    cliente = crear_cliente(extractor)
+    subir(cliente)
+    respuesta = cliente.post("/extract", data={"url": "https://ejemplo.com/a.pdf"})
+    assert respuesta.status_code == 200
+    assert extractor.llamadas == 1

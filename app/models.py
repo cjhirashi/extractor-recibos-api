@@ -1,6 +1,7 @@
 """Modelos del recibo y lectura tolerante de lo que devuelve el modelo de IA."""
 
 import re
+import unicodedata
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
@@ -140,3 +141,22 @@ def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
         conceptos=conceptos,
     )
     return recibo, hallazgos
+
+
+def _alfanumerico(texto: str) -> str:
+    """Minúsculas, sin acentos y solo letras y dígitos, para que dos grafías igualen."""
+    sin_acentos = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", sin_acentos.lower())
+
+
+def clave_factura(recibo: Recibo) -> str | None:
+    """Identifica una factura: el folio es único por emisor, no en general.
+
+    Combina proveedor y folio normalizados (sin acentos, espacios, guiones ni ceros a la izquierda
+    del folio). `None` si falta alguno de los dos, porque entonces no se puede afirmar nada.
+    """
+    if recibo.proveedor is None or recibo.folio is None:
+        return None
+    proveedor = _alfanumerico(recibo.proveedor)
+    folio = _alfanumerico(recibo.folio).lstrip("0")
+    return f"{proveedor}|{folio}" if proveedor and folio else None

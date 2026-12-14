@@ -63,3 +63,11 @@ def test_los_datos_sobreviven_a_reabrir_la_base(tmp_path) -> None:
     ruta = str(tmp_path / "x.db")
     Repositorio(ruta).guardar(extraccion("1"))
     assert Repositorio(ruta).obtener("1") is not None
+
+
+def test_buscar_por_sha256_ignora_los_errores_y_devuelve_el_mas_reciente(repo) -> None:
+    repo.guardar(extraccion("viejo", "ok", "2026-12-14T10:00:00+00:00"))
+    repo.guardar(extraccion("nuevo", "revisar", "2026-12-14T11:00:00+00:00"))
+    repo.guardar(extraccion("fallo", "error", "2026-12-14T12:00:00+00:00"))
+    assert repo.buscar_por_sha256("abc").id == "nuevo"
+    assert repo.buscar_por_sha256("otro") is None

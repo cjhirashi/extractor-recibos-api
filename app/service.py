@@ -34,6 +34,14 @@ def detectar_tipo(contenido: bytes) -> str:
     raise ErrorServicio(415, "tipo_no_admitido", "Solo se admiten PDF, PNG, JPEG, WEBP y GIF.")
 
 
+def extraccion_previa(contenido: bytes, repositorio: Repositorio) -> Extraccion | None:
+    """La extracción ya hecha de este mismo archivo, si hay una que no sea `error`.
+
+    Sirve para no pagar dos veces por el mismo documento.
+    """
+    return repositorio.buscar_por_sha256(hashlib.sha256(contenido).hexdigest())
+
+
 def procesar(
     contenido: bytes,
     archivo: str | None,
