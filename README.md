@@ -47,7 +47,7 @@ ver el flujo completo sin gastar. Para extraer de verdad, pon en `.env` `EXTRACT
 
 | Ruta | Qué hace |
 |---|---|
-| `POST /extract` | Un campo `file` (multipart) o `url` (formulario). Devuelve la extracción |
+| `POST /extract` | Un campo `file` (multipart) o `url` (formulario). Con `?reprocesar=true` fuerza una extracción nueva |
 | `GET /extractions` | Lista, de la más reciente a la más antigua. Filtros `estado`, `limit` (1 a 100), `offset` |
 | `GET /extractions/{id}` | Una extracción |
 | `GET /health` | Que el proceso responde |
@@ -55,7 +55,8 @@ ver el flujo completo sin gastar. Para extraer de verdad, pon en `.env` `EXTRACT
 | Situación | Respuesta |
 |---|---|
 | Datos completos y consistentes | 201, `estado: ok` |
-| Incompleto o inconsistente (total distinto de la suma, falta un campo, fecha rara) | 201, `estado: revisar` y la lista de `hallazgos` |
+| El mismo archivo ya se procesó (y no fue `error`) | 200 con la extracción existente, sin llamar al modelo |
+| Incompleto o inconsistente (total distinto de la suma, falta un campo, fecha rara, folio repetido) | 201, `estado: revisar` y la lista de `hallazgos` |
 | El documento no es un recibo | 422 `documento_no_reconocido`; queda guardado como `error` |
 | El proveedor falla o no responde a tiempo | 502 `proveedor_error` o 504 `proveedor_timeout`; guardado como `error` |
 | El modelo no devuelve los datos con el formato pedido | 502 `salida_invalida`; guardado como `error` |
@@ -69,14 +70,29 @@ Todo error tiene la forma `{"error": {"codigo", "mensaje", "extraccion_id"?}}`.
 ser 3 de abril o 4 de marzo: no se adivina), `FECHA_INVALIDA` y `FECHA_FUTURA`,
 `IMPORTE_INVALIDO`, `CONCEPTO_INCOMPLETO`, `CONCEPTO_NO_CUADRA` (cantidad por precio),
 `SUMA_NO_CUADRA` (conceptos contra subtotal), `TOTAL_NO_CUADRA` (subtotal más impuestos contra
-total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO` y `MONEDA_INVALIDA`. La
+total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO`, `MONEDA_INVALIDA` y `FOLIO_DUPLICADO`. La
 moneda es opcional: muchos recibos no la imprimen y exigirla mandaría todo a revisión. Están en [app/validation.py](app/validation.py), cada una con su prueba.
+
+## Duplicados
+
+Hay dos defensas, porque un duplicado puede llegar de dos maneras:
+
+- **El mismo archivo** (mismo `sha256`): se devuelve la extracción que ya existe, con 200 y sin
+  llamar al modelo, que es donde está el costo. Un archivo cuya extracción terminó en `error` sí se
+  vuelve a procesar, porque el fallo pudo ser pasajero.
+- **La misma factura en otro archivo** (un reescaneo, una foto, un PDF regenerado): se identifica
+  por **proveedor + folio**, normalizados sin acentos, mayúsculas, espacios, guiones ni ceros a la
+  izquierda. El folio es único por emisor, no en general: `A-123` de dos proveedores distintos son
+  facturas distintas, y dos facturas del mismo monto con folios distintos también. Como el folio solo
+  se conoce después de leer el documento, hay que extraer primero; la factura se guarda como `revisar`
+  con un hallazgo crítico `FOLIO_DUPLICADO` que nombra la extracción original. **No se rechaza**,
+  porque un folio mal leído parecería un duplicado sin serlo: lo decide una persona.
 
 ## Qué hace el servicio y qué no
 
 Lo que hay: extracción con visión, validación aritmética y de campos, persistencia en SQLite,
 descarga por URL con protección SSRF (solo http y https, puertos 80 y 443, direcciones públicas,
-redirecciones revalidadas), plazo y reintentos del proveedor configurables, 91 pruebas que no
+redirecciones revalidadas), plazo y reintentos del proveedor configurables, 108 pruebas que no
 llaman a la red.
 
 ## Qué no se alcanzó y por qué
@@ -90,7 +106,9 @@ llaman a la red.
   coherente con los conceptos y aun así inventado. La validación solo ve aritmética y campos.
 - **Sin autenticación.** Es condición de despliegue, no una opción.
 - **La extracción es síncrona.** Una petición espera al proveedor. Sin cola ni trabajadores.
-- **No se deduplica.** El mismo archivo enviado dos veces se paga dos veces.
+- **Los duplicados tienen límites.** Dos envíos simultáneos del mismo archivo pueden crear dos
+  registros (falta una restricción única en la base). Un duplicado cuyo folio el modelo lea mal no se
+  detecta. Y `reprocesar=true` sobre una factura ya extraída queda marcada como duplicada de sí misma.
 - **No se guarda el documento original**, solo su `sha256` y el nombre.
 - **La descarga por URL no fija la IP resuelta**, así que un DNS malicioso podría cambiarla entre la
   validación y la conexión (DNS rebinding).

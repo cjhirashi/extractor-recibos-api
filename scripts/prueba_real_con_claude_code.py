@@ -69,10 +69,11 @@ class ExtractorClaudeCode:
 def main() -> int:
     """Corre las muestras y devuelve 0 si todas dieron el estado esperado."""
     with tempfile.TemporaryDirectory() as carpeta:
-        repositorio = Repositorio(str(Path(carpeta) / "prueba.db"))
         extractor = ExtractorClaudeCode()
         fallos = 0
-        for nombre, esperado in ESPERADO.items():
+        for numero, (nombre, esperado) in enumerate(ESPERADO.items()):
+            # Una base por muestra: todas comparten proveedor y folio y se marcarían duplicadas.
+            repositorio = Repositorio(str(Path(carpeta) / f"prueba{numero}.db"))
             contenido = (RAIZ / "samples" / nombre).read_bytes()
             try:
                 extraccion = procesar(contenido, nombre, extractor, repositorio)

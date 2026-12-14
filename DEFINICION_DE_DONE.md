@@ -29,7 +29,9 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 
 ## Robustez
 - [ ] Cola de trabajos y trabajadores aparte: hoy la extracción es síncrona dentro de la petición.
-- [ ] Deduplicar por `sha256` para no pagar dos veces el mismo archivo.
+- [ ] Restricción única en la base para que dos envíos simultáneos del mismo archivo no creen dos
+      registros, y migraciones para cambiar el esquema (hoy se crea al arrancar).
+- [x] Deduplicar por `sha256` (mismo archivo) y por proveedor + folio (misma factura).
 - [ ] SQLite pasa a PostgreSQL con migraciones cuando haya más de una instancia.
 - [ ] Reintentos con retroceso propio y circuito abierto si el proveedor falla seguido.
 - [ ] Flujo para que una persona corrija lo que queda en `revisar`.
