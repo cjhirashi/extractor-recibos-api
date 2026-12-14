@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS extracciones (
     archivo TEXT,
     sha256 TEXT NOT NULL,
     clave_factura TEXT,
+    reproceso INTEGER NOT NULL DEFAULT 0,
     estado TEXT NOT NULL CHECK (estado IN ('ok', 'revisar', 'error')),
     recibo TEXT,
     hallazgos TEXT NOT NULL,
@@ -29,7 +30,10 @@ CREATE TABLE IF NOT EXISTS extracciones (
     tokens_salida INTEGER
 );
 CREATE INDEX IF NOT EXISTS extracciones_estado_creado ON extracciones (estado, creado_en DESC);
-CREATE INDEX IF NOT EXISTS extracciones_sha256 ON extracciones (sha256);
+-- Un archivo tiene a lo más una extracción vigente. Los errores y los reprocesos pedidos
+-- a propósito quedan fuera.
+CREATE UNIQUE INDEX IF NOT EXISTS extracciones_sha256_vigente ON extracciones (sha256)
+    WHERE estado != 'error' AND reproceso = 0;
 CREATE INDEX IF NOT EXISTS extracciones_clave_factura ON extracciones (clave_factura);
 """
 
@@ -55,6 +59,10 @@ class Extraccion(BaseModel):
     tokens_salida: int | None = None
 
 
+class ExtraccionRepetida(Exception):
+    """Ya hay una extracción vigente de ese mismo archivo."""
+
+
 class Repositorio:
     """Guarda y consulta extracciones. Abre una conexión por operación: es simple y segura
     cuando varios hilos atienden peticiones."""
@@ -72,17 +80,30 @@ class Repositorio:
         conexion.row_factory = sqlite3.Row
         return conexion
 
-    def guardar(self, extraccion: Extraccion) -> None:
-        """Inserta una extracción."""
+    def guardar(self, extraccion: Extraccion, reproceso: bool = False) -> None:
+        """Inserta una extracción.
+
+        Raises:
+            ExtraccionRepetida: Si ya hay una vigente del mismo archivo (salvo `reproceso`).
+        """
+        try:
+            self._insertar(extraccion, reproceso)
+        except sqlite3.IntegrityError as error:
+            if "sha256" in str(error):
+                raise ExtraccionRepetida(extraccion.sha256) from error
+            raise
+
+    def _insertar(self, extraccion: Extraccion, reproceso: bool) -> None:
         with closing(self._conectar()) as conexion, conexion:
             conexion.execute(
-                "INSERT INTO extracciones VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO extracciones VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     extraccion.id,
                     extraccion.creado_en,
                     extraccion.archivo,
                     extraccion.sha256,
                     clave_factura(extraccion.recibo) if extraccion.recibo else None,
+                    int(reproceso),
                     extraccion.estado,
                     extraccion.recibo.model_dump_json() if extraccion.recibo else None,
                     json.dumps([h.model_dump() for h in extraccion.hallazgos]),
@@ -141,6 +162,7 @@ class Repositorio:
 def _desde_fila(fila: sqlite3.Row) -> Extraccion:
     datos: dict[str, Any] = dict(fila)
     datos.pop("clave_factura")
+    datos.pop("reproceso")
     datos["recibo"] = json.loads(datos["recibo"]) if datos["recibo"] else None
     datos["hallazgos"] = json.loads(datos["hallazgos"])
     datos["error"] = json.loads(datos["error"]) if datos["error"] else None

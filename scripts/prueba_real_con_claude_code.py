@@ -20,7 +20,7 @@ sys.path.insert(0, str(RAIZ))
 
 from app.errors import ExtraccionFallida  # noqa: E402
 from app.extractor import INSTRUCCIONES, ErrorProveedor, Resultado, SalidaInvalida  # noqa: E402
-from app.service import procesar  # noqa: E402
+from app.service import Procesador  # noqa: E402
 from app.storage import Repositorio  # noqa: E402
 
 CAMPOS = "es_recibo, proveedor, folio, fecha, moneda, subtotal, impuestos, total, conceptos"
@@ -76,7 +76,7 @@ def main() -> int:
             repositorio = Repositorio(str(Path(carpeta) / f"prueba{numero}.db"))
             contenido = (RAIZ / "samples" / nombre).read_bytes()
             try:
-                extraccion = procesar(contenido, nombre, extractor, repositorio)
+                extraccion, _ = Procesador(extractor, repositorio).procesar(contenido, nombre)
             except ExtraccionFallida as fallida:
                 estado, codigos = "error", [fallida.codigo]
             else:

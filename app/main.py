@@ -10,7 +10,7 @@ from app.config import Settings
 from app.errors import ErrorServicio
 from app.extractor import Extractor, crear_extractor
 from app.fetcher import descargar
-from app.service import extraccion_previa, procesar
+from app.service import Procesador
 from app.storage import Repositorio
 
 
@@ -23,6 +23,7 @@ def create_app(
     settings = settings or Settings()
     extractor = extractor or crear_extractor(settings)
     repositorio = repositorio or Repositorio(settings.database_path)
+    procesador = Procesador(extractor, repositorio)
     app = FastAPI(title="Extractor de recibos")
 
     @app.exception_handler(ErrorServicio)
@@ -66,11 +67,10 @@ def create_app(
             raise ErrorServicio(
                 413, "archivo_demasiado_grande", f"El máximo es {settings.max_upload_mb} MB."
             )
-        previa = None if reprocesar else extraccion_previa(contenido, repositorio)
-        if previa is not None:
+        extraccion, existia = procesador.procesar(contenido, nombre, reprocesar)
+        if existia:
             response.status_code = 200
-            return previa.model_dump(mode="json")
-        return procesar(contenido, nombre, extractor, repositorio).model_dump(mode="json")
+        return extraccion.model_dump(mode="json")
 
     @app.get("/extractions")
     def listar(

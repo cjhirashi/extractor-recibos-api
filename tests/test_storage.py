@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.models import Concepto, Hallazgo, Recibo
-from app.storage import Extraccion, Repositorio
+from app.storage import Extraccion, ExtraccionRepetida, Repositorio
 
 
 @pytest.fixture
@@ -14,7 +14,8 @@ def repo(tmp_path) -> Repositorio:
 
 
 def extraccion(id_: str, estado="ok", creado_en="2026-12-14T10:00:00+00:00", **extra) -> Extraccion:
-    return Extraccion(id=id_, creado_en=creado_en, sha256="abc", estado=estado, **extra)
+    extra.setdefault("sha256", f"sha-{id_}")
+    return Extraccion(id=id_, creado_en=creado_en, estado=estado, **extra)
 
 
 def test_guardar_y_obtener_conserva_el_recibo_con_sus_decimales(repo) -> None:
@@ -66,8 +67,25 @@ def test_los_datos_sobreviven_a_reabrir_la_base(tmp_path) -> None:
 
 
 def test_buscar_por_sha256_ignora_los_errores_y_devuelve_el_mas_reciente(repo) -> None:
-    repo.guardar(extraccion("viejo", "ok", "2026-12-14T10:00:00+00:00"))
-    repo.guardar(extraccion("nuevo", "revisar", "2026-12-14T11:00:00+00:00"))
-    repo.guardar(extraccion("fallo", "error", "2026-12-14T12:00:00+00:00"))
+    repo.guardar(extraccion("viejo", "ok", "2026-12-14T10:00:00+00:00", sha256="abc"))
+    repo.guardar(
+        extraccion("nuevo", "revisar", "2026-12-14T11:00:00+00:00", sha256="abc"), reproceso=True
+    )
+    repo.guardar(extraccion("fallo", "error", "2026-12-14T12:00:00+00:00", sha256="abc"))
     assert repo.buscar_por_sha256("abc").id == "nuevo"
     assert repo.buscar_por_sha256("otro") is None
+
+
+def test_dos_extracciones_vigentes_del_mismo_archivo_no_caben(repo) -> None:
+    repo.guardar(extraccion("a", sha256="abc"))
+    with pytest.raises(ExtraccionRepetida):
+        repo.guardar(extraccion("b", sha256="abc"))
+    assert repo.listar()[1] == 1
+
+
+def test_el_indice_unico_no_estorba_a_errores_ni_a_reprocesos(repo) -> None:
+    repo.guardar(extraccion("error-1", "error", sha256="abc"))
+    repo.guardar(extraccion("error-2", "error", sha256="abc"))
+    repo.guardar(extraccion("vigente", "ok", sha256="abc"))
+    repo.guardar(extraccion("reproceso", "ok", sha256="abc"), reproceso=True)
+    assert repo.listar()[1] == 4
