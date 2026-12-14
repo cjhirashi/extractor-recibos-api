@@ -5,4 +5,4 @@ cd "$(dirname "$0")"
 PY=".venv/bin/python"
 $PY -m ruff format --check .
 $PY -m ruff check .
-$PY -m pytest -q
+.venv/bin/pytest -q  # el mismo comando que el CI, para que no haya diferencias
