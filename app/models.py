@@ -41,8 +41,10 @@ class Hallazgo(BaseModel):
     mensaje: str
 
 
-def normalizar_importe(valor: Any) -> Decimal | None:
-    """Convierte un importe a `Decimal` con dos decimales; `None` si no hay valor.
+def normalizar_importe(valor: Any, centavos: bool = True) -> Decimal | None:
+    """Convierte un importe a `Decimal`; `None` si no hay valor.
+
+    Con `centavos` redondea a dos decimales. Una cantidad (1.125 kg) no se redondea.
 
     Acepta números, `"1160.5"`, `"$1,160.50"` y la forma con coma decimal `"1.160,50"`.
 
@@ -64,7 +66,7 @@ def normalizar_importe(valor: Any) -> Decimal | None:
         raise ValueError(f"importe no interpretable: {valor!r}") from error
     if not numero.is_finite():
         raise ValueError(f"importe no finito: {valor!r}")
-    return numero.quantize(CENTAVOS, rounding=ROUND_HALF_UP)
+    return numero.quantize(CENTAVOS, rounding=ROUND_HALF_UP) if centavos else numero
 
 
 def _texto(valor: Any) -> str | None:
@@ -83,9 +85,9 @@ def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
     """
     hallazgos: list[Hallazgo] = []
 
-    def importe(valor: Any, campo: str) -> Decimal | None:
+    def importe(valor: Any, campo: str, centavos: bool = True) -> Decimal | None:
         try:
-            return normalizar_importe(valor)
+            return normalizar_importe(valor, centavos)
         except ValueError:
             hallazgos.append(
                 Hallazgo(
@@ -104,7 +106,7 @@ def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
         conceptos.append(
             Concepto(
                 descripcion=_texto(bruto.get("descripcion")),
-                cantidad=importe(bruto.get("cantidad"), f"conceptos[{i}].cantidad"),
+                cantidad=importe(bruto.get("cantidad"), f"conceptos[{i}].cantidad", centavos=False),
                 precio_unitario=importe(
                     bruto.get("precio_unitario"), f"conceptos[{i}].precio_unitario"
                 ),

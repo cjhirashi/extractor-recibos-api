@@ -52,7 +52,16 @@ def test_solo_puertos_80_y_443(puerto) -> None:
 
 
 @pytest.mark.parametrize(
-    "ip", ["127.0.0.1", "10.0.0.5", "192.168.1.10", "169.254.169.254", "172.16.0.1", "::1"]
+    "ip",
+    [
+        "127.0.0.1",
+        "10.0.0.5",
+        "192.168.1.10",
+        "169.254.169.254",
+        "172.16.0.1",
+        "::1",
+        "fe80::1%eth0",
+    ],
 )
 def test_direcciones_privadas_se_rechazan(ip) -> None:
     with pytest.raises(ErrorServicio) as error:

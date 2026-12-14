@@ -60,6 +60,11 @@ def test_normalizar_importe_rechaza_lo_no_numerico(entrada) -> None:
         normalizar_importe(entrada)
 
 
+def test_la_cantidad_no_se_redondea_a_centavos() -> None:
+    recibo, _ = recibo_desde_dict({"conceptos": [{"cantidad": "1.125", "importe": "10"}]})
+    assert recibo.conceptos[0].cantidad == Decimal("1.125")
+
+
 def test_recibo_valido_no_tiene_hallazgos() -> None:
     assert validar(recibo_valido(), HOY) == []
     assert calcular_estado([]) == "ok"

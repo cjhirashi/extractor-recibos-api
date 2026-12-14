@@ -14,6 +14,14 @@ MAX_REDIRECCIONES = 3
 Resolutor = Callable[..., list]
 
 
+def _es_publica(direccion: str) -> bool:
+    """Una dirección IPv6 con zona (`fe80::1%eth0`) se evalúa sin la zona."""
+    try:
+        return ipaddress.ip_address(direccion.split("%")[0]).is_global
+    except ValueError:
+        return False
+
+
 def _validar(url: str, resolutor: Resolutor) -> None:
     """Acepta solo http(s) sin credenciales, a un puerto permitido y a direcciones públicas."""
     try:
@@ -31,7 +39,7 @@ def _validar(url: str, resolutor: Resolutor) -> None:
         direcciones = {info[4][0] for info in resolutor(partes.hostname, puerto or 443)}
     except OSError as error:
         raise ErrorServicio(422, "url_invalida", "No se pudo resolver el servidor.") from error
-    if not direcciones or not all(ipaddress.ip_address(d).is_global for d in direcciones):
+    if not direcciones or not all(_es_publica(d) for d in direcciones):
         raise ErrorServicio(422, "url_no_permitida", "La URL apunta a una dirección no pública.")
 
 
