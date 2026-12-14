@@ -7,6 +7,7 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 - [ ] Medir la exactitud por campo y la tasa de falsos `ok` con 30 a 50 recibos reales etiquetados.
 - [ ] Fijar un umbral aceptable y una prueba que lo vigile en CI.
 - [ ] Comparar modelos y medir el costo por documento.
+- [ ] Decidir qué moneda asumir cuando el recibo no la imprime (hoy queda vacía).
 - [ ] Un segundo extractor (OCR o modelo propio) para cruzar lecturas en los casos dudosos.
 - [ ] Verificar que cada valor extraído aparezca en el texto del documento (hoy solo se valida la
       aritmética y los campos, no que el modelo no haya inventado un valor coherente).
@@ -37,6 +38,8 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 
 ## Operación
 - [ ] Métricas, alertas y registro centralizado con un identificador por petición.
-- [ ] Dockerfile y despliegue; CI con una prueba de humo contra el proveedor real.
+- [ ] Dockerfile y despliegue.
+- [ ] Prueba de humo en CI con la llave real del proveedor (hoy solo existe la corrida manual con
+      Claude Code, `scripts/prueba_real_con_claude_code.py`, que no ejercita el SDK de Anthropic).
 - [ ] Respaldos de la base con restauración ensayada.
 - [x] Pruebas automatizadas y CI con formato, lint y pruebas.

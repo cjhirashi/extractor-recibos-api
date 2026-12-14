@@ -65,24 +65,25 @@ Todo error tiene la forma `{"error": {"codigo", "mensaje", "extraccion_id"?}}`.
 
 ## Reglas de validación
 
-`CAMPO_FALTANTE` (proveedor, folio, fecha, total, conceptos), `FECHA_INVALIDA` y `FECHA_FUTURA`,
+`CAMPO_FALTANTE` (proveedor, folio, fecha, total, conceptos), `FECHA_AMBIGUA` (`03/04/2026` puede
+ser 3 de abril o 4 de marzo: no se adivina), `FECHA_INVALIDA` y `FECHA_FUTURA`,
 `IMPORTE_INVALIDO`, `CONCEPTO_INCOMPLETO`, `CONCEPTO_NO_CUADRA` (cantidad por precio),
 `SUMA_NO_CUADRA` (conceptos contra subtotal), `TOTAL_NO_CUADRA` (subtotal más impuestos contra
-total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO`, `MONEDA_FALTANTE` y
-`MONEDA_INVALIDA`. Están en [app/validation.py](app/validation.py), cada una con su prueba.
+total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO` y `MONEDA_INVALIDA`. La
+moneda es opcional: muchos recibos no la imprimen y exigirla mandaría todo a revisión. Están en [app/validation.py](app/validation.py), cada una con su prueba.
 
 ## Qué hace el servicio y qué no
 
 Lo que hay: extracción con visión, validación aritmética y de campos, persistencia en SQLite,
 descarga por URL con protección SSRF (solo http y https, puertos 80 y 443, direcciones públicas,
-redirecciones revalidadas), plazo y reintentos del proveedor configurables, 78 pruebas que no
+redirecciones revalidadas), plazo y reintentos del proveedor configurables, 91 pruebas que no
 llaman a la red.
 
 ## Qué no se alcanzó y por qué
 
-- **No se ha probado contra el proveedor real.** Las pruebas usan un transporte HTTP simulado que
-  comprueba la forma de la petición, pero no sé aún si el modelo configurado acepta esos
-  parámetros ni qué tan bien lee recibos reales. Falta la prueba de humo con una llave real.
+- **La llamada del SDK de Anthropic con llave no se ha ejecutado.** Es la que usa `EXTRACTOR=llm`
+  (documento en base64 y herramienta forzada). Las pruebas la comprueban con un transporte HTTP
+  simulado, así que puede necesitar un ajuste al correr con una llave real.
 - **No hay cifras de exactitud ni de costo.** No tengo recibos reales etiquetados; las muestras de
   `samples/` son sintéticas.
 - **No verifico que el valor extraído aparezca en el documento.** Un modelo puede devolver un total
@@ -95,6 +96,31 @@ llaman a la red.
   validación y la conexión (DNS rebinding).
 
 Lo que falta para producción está en [DEFINICION_DE_DONE.md](DEFINICION_DE_DONE.md).
+
+## Prueba con un modelo real
+
+Mis pruebas con un modelo real las hice con mi suscripción de Claude Code, no con la API:
+`python scripts/prueba_real_con_claude_code.py` pasa las 6 muestras por el mismo `procesar` que usa
+la API, pero con un extractor que le pide la lectura a `claude -p`. Resultado del 2026-12-14, 6 de 6
+con el estado esperado:
+
+```text
+OK  recibo_valido.pdf      esperado=ok       obtenido=ok       []
+OK  total_incorrecto.pdf   esperado=revisar  obtenido=revisar  ['TOTAL_NO_CUADRA']
+OK  sin_fecha.pdf          esperado=revisar  obtenido=revisar  ['CAMPO_FALTANTE']
+OK  fecha_ambigua.pdf      esperado=revisar  obtenido=revisar  ['FECHA_AMBIGUA']
+OK  total_ilegible.pdf     esperado=revisar  obtenido=revisar  ['CAMPO_FALTANTE']
+OK  no_es_recibo.pdf       esperado=error    obtenido=error    ['documento_no_reconocido']
+```
+
+La primera corrida no fue 6 de 6, y por eso importa: `recibo_valido` salía `revisar` porque yo
+marcaba la falta de moneda (que no es obligatoria), y `fecha_ambigua` pasaba con una fecha adivinada
+porque el modelo la convertía a ISO por su cuenta. Corregí las dos (ahora el modelo copia la fecha
+como está impresa y el código decide). Son 6 documentos sintéticos y cortos: no son una medida de
+exactitud.
+
+**Para probarlo con tu propia llave:** `cp .env.example .env`, pon `EXTRACTOR=llm` y
+`ANTHROPIC_API_KEY=...`, y arranca el servicio. No hay nada más que conectar.
 
 ## Pruebas
 
@@ -116,7 +142,9 @@ la descarga con transporte y DNS simulados.
 | `app/models.py` | Recibo y lectura tolerante de importes |
 | `app/storage.py` | SQLite |
 | `app/fetcher.py` | Descarga por URL |
+| `app/fechas.py` | Interpretación de fechas impresas, con detección de ambigüedad |
 | `app/errors.py`, `app/config.py` | Errores con su HTTP y configuración |
+| `scripts/prueba_real_con_claude_code.py` | Prueba de humo con un modelo real, sin llave de API |
 | `CLAUDE.md` | Cómo dirijo a la IA con la que se construyó |
 | `samples/` | Recibos sintéticos de ejemplo |
 
