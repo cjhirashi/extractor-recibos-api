@@ -70,7 +70,7 @@ Todo error tiene la forma `{"error": {"codigo", "mensaje", "extraccion_id"?}}`.
 ser 3 de abril o 4 de marzo: no se adivina), `FECHA_INVALIDA` y `FECHA_FUTURA`,
 `IMPORTE_INVALIDO`, `CONCEPTO_INCOMPLETO`, `CONCEPTO_NO_CUADRA` (cantidad por precio),
 `SUMA_NO_CUADRA` (conceptos contra subtotal), `TOTAL_NO_CUADRA` (subtotal más impuestos contra
-total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO`, `MONEDA_INVALIDA` y `FOLIO_DUPLICADO`. La
+total; sin subtotal, la suma de conceptos), `TOTAL_NO_POSITIVO` y `FOLIO_DUPLICADO`. La
 moneda es opcional: muchos recibos no la imprimen y exigirla mandaría todo a revisión. Están en [app/validation.py](app/validation.py), cada una con su prueba.
 
 ## Duplicados
@@ -99,22 +99,18 @@ con varias instancias, un índice único parcial en la base (`sha256` de las ext
 
 Lo que hay: extracción con visión, validación aritmética y de campos, persistencia en SQLite,
 descarga por URL con protección SSRF (solo http y https, puertos 80 y 443, direcciones públicas,
-redirecciones revalidadas), plazo y reintentos del proveedor configurables, 116 pruebas que no
+redirecciones revalidadas), plazo y reintentos del proveedor configurables, 122 pruebas que no
 llaman a la red.
 
 ## Qué no se alcanzó y por qué
 
-- **La llamada del SDK de Anthropic con llave no se ha ejecutado.** Es la que usa `EXTRACTOR=llm`
-  (documento en base64 y la herramienta `registrar_recibo`). Las pruebas la comprueban con un
-  transporte HTTP simulado. La contrasté con la documentación oficial y encontré un error real: la
-  primera versión forzaba la herramienta con `tool_choice`, y los modelos más recientes (como el
-  `claude-sonnet-5-5` por omisión) responden 400 a eso. Ahora la herramienta se pide en la
-  instrucción y se comprueba la respuesta. Tampoco uso `strict`: no pude confirmar sin llave cómo
-  trata los campos opcionales y los tipos nulos, y un esquema rechazado haría fallar todas las
-  llamadas. La validación del código ya cubre una salida mal formada. Puede quedar otro ajuste que
-  solo una llave real muestre.
-- **No hay cifras de exactitud ni de costo.** No tengo recibos reales etiquetados; las muestras de
-  `samples/` son sintéticas.
+- **El modo real se probó con pocas muestras.** Ver "Prueba con un modelo real": 6 documentos
+  sintéticos de una página, que no sustituyen a recibos reales etiquetados ni miden exactitud. No
+  uso `strict` en la herramienta: no pude confirmar cómo trata los campos opcionales y los tipos
+  nulos, y un esquema rechazado haría fallar todas las llamadas. La validación del código ya cubre
+  una salida mal formada.
+- **No hay cifras de exactitud.** No tengo recibos reales etiquetados; las muestras de `samples/`
+  son sintéticas. El costo solo se midió en esas muestras.
 - **No verifico que el valor extraído aparezca en el documento.** Un modelo puede devolver un total
   coherente con los conceptos y aun así inventado. La validación solo ve aritmética y campos.
 - **Sin autenticación.** Es condición de despliegue, no una opción.
@@ -149,10 +145,10 @@ resultado.
 
 ## Prueba con un modelo real
 
-Mis pruebas con un modelo real las hice con mi suscripción de Claude Code, no con la API:
-`python scripts/prueba_real_con_claude_code.py` pasa las 6 muestras por el mismo `procesar` que usa
-la API, pero con un extractor que le pide la lectura a `claude -p`. Resultado del 2026-12-14, 6 de 6
-con el estado esperado:
+`python scripts/prueba_real.py --con api` pasa las 6 muestras por el mismo `Procesador` que usa la
+API, con la ruta real del servicio: el SDK de Anthropic, el PDF en base64 y la herramienta
+`registrar_recibo`, con el modelo por omisión (`claude-sonnet-5-5`). Resultado del 2026-12-14, 6 de
+6 con el estado esperado:
 
 ```text
 OK  recibo_valido.pdf      esperado=ok       obtenido=ok       []
@@ -163,11 +159,20 @@ OK  total_ilegible.pdf     esperado=revisar  obtenido=revisar  ['CAMPO_FALTANTE'
 OK  no_es_recibo.pdf       esperado=error    obtenido=error    ['documento_no_reconocido']
 ```
 
-La primera corrida no fue 6 de 6, y por eso importa: `recibo_valido` salía `revisar` porque yo
-marcaba la falta de moneda (que no es obligatoria), y `fecha_ambigua` pasaba con una fecha adivinada
-porque el modelo la convertía a ISO por su cuenta. Corregí las dos (ahora el modelo copia la fecha
-como está impresa y el código decide). Son 6 documentos sintéticos y cortos: no son una medida de
-exactitud.
+Cada documento de una página usó unos 2,600 tokens de entrada y unos 340 de salida, del orden de
+un centavo de dólar a precio de lista. Es una medida de documentos sintéticos y cortos, no una
+estimación para recibos reales. Esa prueba la hice con una llave temporal que ya revoqué; con
+`--con claude-code` se repite sin llave, usando `claude -p`, y solo prueba la lectura del modelo y la
+validación.
+
+**Lo que mostraron las pruebas reales, y no las simuladas:**
+- La primera versión forzaba la herramienta con `tool_choice`, y los modelos recientes (como el
+  `claude-sonnet-5-5` por omisión) responden 400 a eso. Lo encontré al contrastar la petición con la
+  documentación oficial y lo corregí antes de la primera llamada real.
+- Un recibo válido salía `revisar` porque yo marcaba la falta de moneda, y el modelo devolvía `$` en
+  lugar de un código. Ahora solo se conservan códigos ISO y un símbolo no se adivina.
+- Una fecha ambigua (`03/04/2026`) pasaba con un valor elegido por el modelo. Ahora el modelo copia la
+  fecha como está impresa y el código decide.
 
 **Para probarlo con tu propia llave:** `cp .env.example .env`, pon `EXTRACTOR=llm` y
 `ANTHROPIC_API_KEY=...`, y arranca el servicio. No hay nada más que conectar.
@@ -194,7 +199,7 @@ la descarga con transporte y DNS simulados.
 | `app/fetcher.py` | Descarga por URL |
 | `app/fechas.py` | Interpretación de fechas impresas, con detección de ambigüedad |
 | `app/errors.py`, `app/config.py` | Errores con su HTTP y configuración |
-| `scripts/prueba_real_con_claude_code.py` | Prueba de humo con un modelo real, sin llave de API |
+| `scripts/prueba_real.py` | Prueba de humo con un modelo real, con la API o con Claude Code |
 | `CLAUDE.md` | Cómo dirijo a la IA con la que se construyó |
 | `samples/` | Recibos sintéticos de ejemplo |
 

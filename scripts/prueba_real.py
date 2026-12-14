@@ -1,14 +1,18 @@
-"""Prueba de humo con un modelo real, sin llave de API: usa Claude Code (suscripción).
+"""Prueba de humo con un modelo real: pasa cada muestra de `samples/` por el mismo `Procesador`.
 
-Pasa cada muestra de `samples/` por el mismo `procesar` que usa la API, con un extractor que le
-pide la lectura a `claude -p`. Comprueba que el modelo lee los recibos y que la validación
-decide como se espera. No prueba la llamada del SDK de Anthropic (documento en base64 y
-herramienta forzada): eso solo se prueba con una llave, con `EXTRACTOR=llm`.
+Comprueba que el modelo lee los recibos y que la validación decide como se espera.
 
-Uso: python scripts/prueba_real_con_claude_code.py
+Uso:
+    ANTHROPIC_API_KEY=... python scripts/prueba_real.py --con api
+    python scripts/prueba_real.py --con claude-code   # sin llave: usa `claude -p` (suscripción)
+
+`--con api` ejercita la ruta real del servicio (`EXTRACTOR=llm`: el SDK de Anthropic con el PDF en
+base64 y la herramienta). `--con claude-code` solo prueba la lectura del modelo y la validación.
 """
 
+import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,8 +22,15 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
+from app.config import Settings  # noqa: E402
 from app.errors import ExtraccionFallida  # noqa: E402
-from app.extractor import INSTRUCCIONES, ErrorProveedor, Resultado, SalidaInvalida  # noqa: E402
+from app.extractor import (  # noqa: E402
+    INSTRUCCIONES,
+    ErrorProveedor,
+    ExtractorAnthropic,
+    Resultado,
+    SalidaInvalida,
+)
 from app.service import Procesador  # noqa: E402
 from app.storage import Repositorio  # noqa: E402
 
@@ -66,10 +77,23 @@ class ExtractorClaudeCode:
             raise SalidaInvalida("El JSON devuelto no es válido.") from error
 
 
+def crear_extractor(con: str):
+    """El extractor de la prueba: la API real o Claude Code."""
+    if con == "claude-code":
+        return ExtractorClaudeCode()
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        sys.exit("Falta ANTHROPIC_API_KEY. Sin llave, usa --con claude-code.")
+    return ExtractorAnthropic.desde_config(
+        Settings(extractor="llm", anthropic_api_key=os.environ["ANTHROPIC_API_KEY"])
+    )
+
+
 def main() -> int:
     """Corre las muestras y devuelve 0 si todas dieron el estado esperado."""
+    lectura = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    lectura.add_argument("--con", choices=["api", "claude-code"], required=True)
     with tempfile.TemporaryDirectory() as carpeta:
-        extractor = ExtractorClaudeCode()
+        extractor = crear_extractor(lectura.parse_args().con)
         fallos = 0
         for numero, (nombre, esperado) in enumerate(ESPERADO.items()):
             # Una base por muestra: todas comparten proveedor y folio y se marcarían duplicadas.

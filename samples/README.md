@@ -12,4 +12,4 @@ Recibos sintéticos en PDF, sin datos reales. Sirven para probar el modo `llm`:
 | `no_es_recibo.pdf` | 422 `documento_no_reconocido` |
 
 Con `EXTRACTOR=fake` todas dan lo mismo, porque el extractor falso ignora el documento.
-`scripts/prueba_real_con_claude_code.py` las corre con un modelo real y compara con esta tabla.
+`scripts/prueba_real.py` las corre con un modelo real y compara con esta tabla.
