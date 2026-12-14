@@ -124,6 +124,23 @@ llaman a la red.
 
 Lo que falta para producción está en [DEFINICION_DE_DONE.md](DEFINICION_DE_DONE.md).
 
+## Cómo evolucionaría: pasar a asíncrono
+
+Hoy `POST /extract` espera al modelo y responde con el resultado. Lo dejé así porque el enunciado
+pide que ese endpoint devuelva el JSON, y una cola es una pieza más que operar y probar. Con el
+volumen de un uso real (decenas de miles de documentos al mes) lo siguiente sería hacerlo asíncrono:
+
+1. `POST /extract` guarda el documento y responde 202 con un `id`.
+2. Aparece el estado `procesando`; el cliente consulta `GET /extractions/{id}` o recibe un webhook.
+3. Trabajadores aparte toman los trabajos de una cola, con reintentos y apagado ordenado.
+4. La deduplicación ocurre al encolar, y el candado por archivo deja de hacer falta.
+
+La opción más simple es una tabla de trabajos en PostgreSQL con `FOR UPDATE SKIP LOCKED`, sin
+infraestructura nueva; Redis o una cola gestionada vendrían cuando el volumen lo pida. Cambia el
+contrato de la API (el cuarto estado y la respuesta 202), así que se haría como una versión nueva
+de la ruta y no como un cambio silencioso. No lo medí ni lo construí: es una dirección, no un
+resultado.
+
 ## Prueba con un modelo real
 
 Mis pruebas con un modelo real las hice con mi suscripción de Claude Code, no con la API:
