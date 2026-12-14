@@ -148,6 +148,6 @@ la descarga con transporte y DNS simulados.
 | `CLAUDE.md` | Cómo dirijo a la IA con la que se construyó |
 | `samples/` | Recibos sintéticos de ejemplo |
 
-## Autor
+## Autor y contacto
 
-Carlos Jiménez Hirashi.
+Carlos Jiménez Hirashi. Para contactarme: cjhirashi@gmail.com o carlos@cjhirashi.com.
