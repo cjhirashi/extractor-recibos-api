@@ -29,8 +29,10 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 
 ## Robustez
 - [ ] Cola de trabajos y trabajadores aparte: hoy la extracción es síncrona dentro de la petición.
-- [ ] Restricción única en la base para que dos envíos simultáneos del mismo archivo no creen dos
-      registros, y migraciones para cambiar el esquema (hoy se crea al arrancar).
+- [ ] Candado en la base (por ejemplo, bloqueo consultivo de PostgreSQL) para que varias instancias no
+      paguen dos veces al modelo por el mismo archivo enviado a la vez, y migraciones para cambiar el
+      esquema (hoy se crea al arrancar).
+- [x] Un solo registro vigente por archivo, con candados en el proceso e índice único en la base.
 - [x] Deduplicar por `sha256` (mismo archivo) y por proveedor + folio (misma factura).
 - [ ] SQLite pasa a PostgreSQL con migraciones cuando haya más de una instancia.
 - [ ] Reintentos con retroceso propio y circuito abierto si el proveedor falla seguido.

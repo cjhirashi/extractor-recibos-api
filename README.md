@@ -88,11 +88,18 @@ Hay dos defensas, porque un duplicado puede llegar de dos maneras:
   con un hallazgo crítico `FOLIO_DUPLICADO` que nombra la extracción original. **No se rechaza**,
   porque un folio mal leído parecería un duplicado sin serlo: lo decide una persona.
 
+**Envíos simultáneos.** Si el mismo archivo llega varias veces a la vez, se procesa una sola vez: un
+candado por `sha256` hace que los demás esperen y reciban ese resultado con 200. Buscar el folio y
+guardar van bajo otro candado corto (sin incluir la llamada al modelo), para que dos archivos
+distintos con el mismo folio, enviados a la vez, también se marquen. Los candados viven en el proceso:
+con varias instancias, un índice único parcial en la base (`sha256` de las extracciones que no son
+`error` ni reprocesos pedidos) impide el registro doble, pero el segundo envío sí paga al modelo.
+
 ## Qué hace el servicio y qué no
 
 Lo que hay: extracción con visión, validación aritmética y de campos, persistencia en SQLite,
 descarga por URL con protección SSRF (solo http y https, puertos 80 y 443, direcciones públicas,
-redirecciones revalidadas), plazo y reintentos del proveedor configurables, 108 pruebas que no
+redirecciones revalidadas), plazo y reintentos del proveedor configurables, 115 pruebas que no
 llaman a la red.
 
 ## Qué no se alcanzó y por qué
@@ -106,9 +113,11 @@ llaman a la red.
   coherente con los conceptos y aun así inventado. La validación solo ve aritmética y campos.
 - **Sin autenticación.** Es condición de despliegue, no una opción.
 - **La extracción es síncrona.** Una petición espera al proveedor. Sin cola ni trabajadores.
-- **Los duplicados tienen límites.** Dos envíos simultáneos del mismo archivo pueden crear dos
-  registros (falta una restricción única en la base). Un duplicado cuyo folio el modelo lea mal no se
-  detecta. Y `reprocesar=true` sobre una factura ya extraída queda marcada como duplicada de sí misma.
+- **Los duplicados tienen límites.** Con varias instancias, el segundo envío simultáneo del mismo
+  archivo paga al modelo aunque no genere un registro doble (el candado es del proceso). Dos facturas
+  iguales con distinto archivo, enviadas a la vez a instancias distintas, no se marcan entre sí. Un
+  duplicado cuyo folio el modelo lea mal no se detecta. Y `reprocesar=true` sobre una factura ya
+  extraída queda marcada como duplicada de sí misma.
 - **No se guarda el documento original**, solo su `sha256` y el nombre.
 - **La descarga por URL no fija la IP resuelta**, así que un DNS malicioso podría cambiarla entre la
   validación y la conexión (DNS rebinding).
