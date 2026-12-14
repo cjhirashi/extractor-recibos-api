@@ -161,7 +161,7 @@ OK  no_es_recibo.pdf       esperado=error    obtenido=error    ['documento_no_re
 
 Cada documento de una página usó unos 2,600 tokens de entrada y unos 340 de salida, del orden de
 un centavo de dólar a precio de lista. Es una medida de documentos sintéticos y cortos, no una
-estimación para recibos reales. Esa prueba la hice con una llave temporal que ya revoqué; con
+estimación para recibos reales. Esa prueba la hice con una llave temporal, de un solo uso; con
 `--con claude-code` se repite sin llave, usando `claude -p`, y solo prueba la lectura del modelo y la
 validación.
 
