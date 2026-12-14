@@ -45,7 +45,6 @@ procesar facturas de verdad. Lo marcado se hizo; lo demás, no.
 ## Operación
 - [ ] Métricas, alertas y registro centralizado con un identificador por petición.
 - [ ] Dockerfile y despliegue.
-- [ ] Prueba de humo en CI con la llave real del proveedor (`scripts/prueba_real.py --con api` ya la
-      hace a mano).
+- [ ] Prueba de humo en CI con la llave real del proveedor (`scripts/prueba_real.py` ya la hace a mano).
 - [ ] Respaldos de la base con restauración ensayada.
 - [x] Pruebas automatizadas y CI con formato, lint y pruebas.

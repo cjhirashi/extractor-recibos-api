@@ -145,7 +145,7 @@ resultado.
 
 ## Prueba con un modelo real
 
-`python scripts/prueba_real.py --con api` pasa las 6 muestras por el mismo `Procesador` que usa la
+`ANTHROPIC_API_KEY=... python scripts/prueba_real.py` pasa las 6 muestras por el mismo `Procesador` que usa la
 API, con la ruta real del servicio: el SDK de Anthropic, el PDF en base64 y la herramienta
 `registrar_recibo`, con el modelo por omisión (`claude-sonnet-5-5`). Resultado del 2026-12-14, 6 de
 6 con el estado esperado:
@@ -161,9 +161,7 @@ OK  no_es_recibo.pdf       esperado=error    obtenido=error    ['documento_no_re
 
 Cada documento de una página usó unos 2,600 tokens de entrada y unos 340 de salida, del orden de
 un centavo de dólar a precio de lista. Es una medida de documentos sintéticos y cortos, no una
-estimación para recibos reales. Esa prueba la hice con una llave temporal, de un solo uso; con
-`--con claude-code` se repite sin llave, usando `claude -p`, y solo prueba la lectura del modelo y la
-validación.
+estimación para recibos reales. Esa prueba la hice con una llave temporal, de un solo uso.
 
 **Lo que mostraron las pruebas reales, y no las simuladas:**
 - La primera versión forzaba la herramienta con `tool_choice`, y los modelos recientes (como el
@@ -199,7 +197,7 @@ la descarga con transporte y DNS simulados.
 | `app/fetcher.py` | Descarga por URL |
 | `app/fechas.py` | Interpretación de fechas impresas, con detección de ambigüedad |
 | `app/errors.py`, `app/config.py` | Errores con su HTTP y configuración |
-| `scripts/prueba_real.py` | Prueba de humo con un modelo real, con la API o con Claude Code |
+| `scripts/prueba_real.py` | Prueba de humo con el proveedor real |
 | `CLAUDE.md` | Cómo dirijo a la IA con la que se construyó |
 | `samples/` | Recibos sintéticos de ejemplo |
 
