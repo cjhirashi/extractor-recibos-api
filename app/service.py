@@ -6,7 +6,7 @@ from datetime import date
 
 from app.errors import ErrorServicio, ExtraccionFallida
 from app.extractor import ErrorProveedor, Extractor
-from app.models import recibo_desde_dict
+from app.models import Hallazgo, clave_factura, recibo_desde_dict
 from app.storage import Extraccion, Repositorio, ahora
 from app.validation import calcular_estado, validar
 
@@ -93,8 +93,32 @@ def procesar(
 
     recibo, hallazgos = recibo_desde_dict(resultado.datos)
     hallazgos += validar(recibo, hoy)
+    hallazgos += _duplicado(recibo, repositorio)
     extraccion = Extraccion(
         **base, **costo, estado=calcular_estado(hallazgos), recibo=recibo, hallazgos=hallazgos
     )
     repositorio.guardar(extraccion)
     return extraccion
+
+
+def _duplicado(recibo, repositorio: Repositorio) -> list[Hallazgo]:
+    """Marca la factura cuyo proveedor y folio ya se extrajeron antes.
+
+    No se rechaza: un folio mal leído parecería un duplicado sin serlo. Una persona decide,
+    con el `id` de la extracción original a la vista.
+    """
+    clave = clave_factura(recibo)
+    original = repositorio.buscar_por_factura(clave) if clave else None
+    if original is None:
+        return []
+    return [
+        Hallazgo(
+            codigo="FOLIO_DUPLICADO",
+            nivel="critico",
+            campo="folio",
+            mensaje=(
+                f"El folio {recibo.folio} de {recibo.proveedor} ya se extrajo antes "
+                f"(extracción {original.id})."
+            ),
+        )
+    ]

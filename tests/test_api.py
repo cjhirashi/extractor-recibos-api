@@ -104,9 +104,9 @@ def test_sin_documento_es_422(cliente) -> None:
 
 
 def test_listado_filtra_por_estado_y_pagina(crear_cliente) -> None:
-    ok = crear_cliente()
+    ok = crear_cliente(ExtractorQueDevuelve(folio="F-1"))
     subir(ok, PDF + b"a")
-    subir(ok, PDF + b"b")
+    subir(crear_cliente(ExtractorQueDevuelve(folio="F-2")), PDF + b"b")
     subir(crear_cliente(ExtractorQueDevuelve(total="1.00", folio="Z-9")), PDF + b"c")
     todos = ok.get("/extractions").json()
     assert todos["total"] == 3
@@ -185,3 +185,41 @@ def test_el_mismo_archivo_por_url_tambien_se_reconoce(crear_cliente, monkeypatch
     respuesta = cliente.post("/extract", data={"url": "https://ejemplo.com/a.pdf"})
     assert respuesta.status_code == 200
     assert extractor.llamadas == 1
+
+
+def test_mismo_proveedor_y_folio_en_otro_archivo_se_marca_como_duplicado(crear_cliente) -> None:
+    cliente = crear_cliente()
+    original = subir(cliente, PDF + b"1").json()
+    copia = subir(cliente, PDF + b"2").json()
+    assert original["estado"] == "ok"
+    assert copia["estado"] == "revisar"
+    hallazgo = copia["hallazgos"][0]
+    assert hallazgo["codigo"] == "FOLIO_DUPLICADO"
+    assert original["id"] in hallazgo["mensaje"]
+    assert cliente.get("/extractions", params={"estado": "revisar"}).json()["total"] == 1
+
+
+def test_el_duplicado_ignora_mayusculas_acentos_y_ceros_a_la_izquierda(crear_cliente) -> None:
+    cliente = crear_cliente(ExtractorQueDevuelve(proveedor="PAPELERIA LOPEZ", folio="a-123"))
+    subir(cliente, PDF + b"1")
+    otro = crear_cliente(ExtractorQueDevuelve(proveedor="Papelería López", folio="00A123"))
+    assert subir(otro, PDF + b"2").json()["hallazgos"][0]["codigo"] == "FOLIO_DUPLICADO"
+
+
+def test_mismo_folio_de_otro_proveedor_no_es_duplicado(crear_cliente) -> None:
+    subir(crear_cliente(), PDF + b"1")
+    otro = crear_cliente(ExtractorQueDevuelve(proveedor="Ferretería Pérez"))
+    cuerpo = subir(otro, PDF + b"2").json()
+    assert cuerpo["estado"] == "ok"
+    assert cuerpo["hallazgos"] == []
+
+
+def test_mismo_monto_con_folio_distinto_son_facturas_distintas(crear_cliente) -> None:
+    subir(crear_cliente(), PDF + b"1")
+    otra = crear_cliente(ExtractorQueDevuelve(folio="A-124"))
+    assert subir(otra, PDF + b"2").json()["estado"] == "ok"
+
+
+def test_una_extraccion_fallida_no_cuenta_como_original(crear_cliente) -> None:
+    subir(crear_cliente(ExtractorQueDevuelve(es_recibo=False)), PDF + b"1")
+    assert subir(crear_cliente(), PDF + b"2").json()["estado"] == "ok"

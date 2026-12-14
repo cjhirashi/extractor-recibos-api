@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.models import Concepto, Recibo, normalizar_importe, recibo_desde_dict
+from app.models import Concepto, Recibo, clave_factura, normalizar_importe, recibo_desde_dict
 from app.validation import calcular_estado, validar
 
 HOY = date(2026, 12, 14)
@@ -181,3 +181,19 @@ def test_interpretar_fecha_rechaza_lo_no_reconocible(texto) -> None:
 def test_recibo_desde_dict_normaliza_la_fecha_y_conserva_la_dudosa() -> None:
     assert recibo_desde_dict({"fecha": "9 dic 2026"})[0].fecha == "2026-12-09"
     assert recibo_desde_dict({"fecha": "03/04/2026"})[0].fecha == "03/04/2026"
+
+
+@pytest.mark.parametrize(
+    ("proveedor", "folio", "esperada"),
+    [
+        ("Papelería López", "A-123", "papelerialopez|a123"),
+        ("PAPELERIA  LOPEZ", " a 123 ", "papelerialopez|a123"),
+        ("Acme", "000123", "acme|123"),
+        ("Acme", None, None),
+        (None, "123", None),
+        ("Acme", "000", None),
+        ("---", "123", None),
+    ],
+)
+def test_clave_factura(proveedor, folio, esperada) -> None:
+    assert clave_factura(Recibo(proveedor=proveedor, folio=folio)) == esperada
