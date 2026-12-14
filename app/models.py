@@ -80,6 +80,17 @@ def _texto(valor: Any) -> str | None:
     return texto or None
 
 
+def _moneda(texto: str | None) -> str | None:
+    """El código ISO de tres letras en mayúsculas, o `None`.
+
+    Un símbolo como `$` es ambiguo (pesos, dólares) y no se adivina; como la moneda es opcional,
+    no se marca: simplemente no se informa.
+    """
+    if texto is not None and len(texto) == 3 and texto.isalpha():
+        return texto.upper()
+    return None
+
+
 def _fecha_iso(texto: str | None) -> str | None:
     """La fecha en AAAA-MM-DD si se puede interpretar; si no, el texto original.
 
@@ -129,12 +140,12 @@ def recibo_desde_dict(datos: dict[str, Any]) -> tuple[Recibo, list[Hallazgo]]:
                 importe=importe(bruto.get("importe"), f"conceptos[{i}].importe"),
             )
         )
-    moneda = _texto(datos.get("moneda"))
+    moneda = _moneda(_texto(datos.get("moneda")))
     recibo = Recibo(
         proveedor=_texto(datos.get("proveedor")),
         folio=_texto(datos.get("folio")),
         fecha=_fecha_iso(_texto(datos.get("fecha"))),
-        moneda=moneda.upper() if moneda else None,
+        moneda=moneda,
         subtotal=importe(datos.get("subtotal"), "subtotal"),
         impuestos=importe(datos.get("impuestos"), "impuestos"),
         total=importe(datos.get("total"), "total"),

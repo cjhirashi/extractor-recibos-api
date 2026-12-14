@@ -119,13 +119,22 @@ def test_concepto_sin_importe_y_concepto_que_no_cuadra() -> None:
     assert "CONCEPTO_NO_CUADRA" in codigos(recibo_valido(conceptos=[mal]))
 
 
-def test_la_moneda_es_opcional_pero_si_viene_debe_ser_iso() -> None:
+def test_la_moneda_es_opcional() -> None:
     assert validar(recibo_valido(moneda=None), HOY) == []
-    assert "MONEDA_INVALIDA" in codigos(recibo_valido(moneda="PESOS"))
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperada"),
+    [("mxn", "MXN"), ("USD", "USD"), ("$", None), ("pesos", None), ("", None), (None, None)],
+)
+def test_la_moneda_solo_conserva_codigos_iso(entrada, esperada) -> None:
+    recibo, hallazgos = recibo_desde_dict({"moneda": entrada})
+    assert recibo.moneda == esperada
+    assert hallazgos == []
 
 
 def test_cualquier_hallazgo_manda_a_revisar() -> None:
-    hallazgos = validar(recibo_valido(moneda="PESOS"), HOY)
+    hallazgos = validar(recibo_valido(total=Decimal("1.00")), HOY)
     assert calcular_estado(hallazgos) == "revisar"
 
 

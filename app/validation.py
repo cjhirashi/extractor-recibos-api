@@ -33,9 +33,6 @@ def _campos_obligatorios(recibo: Recibo) -> list[Hallazgo]:
             hallazgos.append(_critico("CAMPO_FALTANTE", campo, f"Falta el campo {campo}."))
     if not recibo.conceptos:
         hallazgos.append(_critico("CAMPO_FALTANTE", "conceptos", "No hay conceptos."))
-    # La moneda es opcional: muchos recibos no la imprimen y exigirla mandaría todo a revisión.
-    if recibo.moneda is not None and not (len(recibo.moneda) == 3 and recibo.moneda.isalpha()):
-        hallazgos.append(_aviso("MONEDA_INVALIDA", "moneda", f"Moneda no ISO: {recibo.moneda}."))
     return hallazgos
 
 

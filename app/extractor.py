@@ -22,7 +22,8 @@ Transcribe los datos del recibo o factura que aparece en el documento.
 - fecha: cópiala exactamente como está impresa (por ejemplo 03/04/2026 o 9 dic 2026), sin
   convertirla ni reordenarla.
 - Importes como número con punto decimal, sin símbolos.
-- moneda solo si el documento la indica (código de tres letras o símbolo inequívoco).
+- moneda: solo el código de tres letras (MXN, USD) si está escrito en el documento. Si solo
+  aparece un símbolo como $, usa null.
 """
 
 _NUMERO = {"type": ["number", "string", "null"]}
